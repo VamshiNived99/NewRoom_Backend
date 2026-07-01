@@ -38,6 +38,20 @@ function StatDot({ ok, testId }) {
   );
 }
 
+/**
+ * /api/health.states can be either a legacy array of slugs
+ * or the new object shape { enabled, allStates }. Render both.
+ */
+function formatStates(s) {
+  if (Array.isArray(s)) return s.join(", ") || "—";
+  if (s && typeof s === "object") {
+    if (s.allStates) return "all (36)";
+    if (Array.isArray(s.enabled)) return s.enabled.join(", ") || "—";
+    return s.enabled || "—";
+  }
+  return "—";
+}
+
 function useHealth() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -553,13 +567,16 @@ export default function App() {
   };
 
   const runAll = async () => {
-    toast.info("Running full pipeline (all enabled states)…");
+    toast.info("Full pipeline started (all enabled states)…");
     try {
-      const { data } = await axios.post(`${API}/agents/run-all`, {}, { timeout: 300_000 });
-      const okCount = data.results?.filter((r) => r.ok).length ?? 0;
-      const totalCount = data.results?.length ?? 0;
-      if (data.ok) toast.success(`Full pipeline ok — ${okCount}/${totalCount} stages`);
-      else toast.error(`Pipeline finished with errors: ${okCount}/${totalCount} stages ok`);
+      const { data } = await axios.post(`${API}/agents/run-all`, {}, { timeout: 30_000 });
+      if (data.started) {
+        toast.success("Pipeline running in background — watch the Runs tab for progress");
+      } else if (data.ok) {
+        toast.success("Full pipeline completed");
+      } else {
+        toast.error(`Pipeline finished with errors — check Runs tab`);
+      }
       loadStats(); refresh();
     } catch (e) {
       toast.error(`Pipeline error: ${e.response?.data?.message ?? e.message}`);
@@ -567,13 +584,17 @@ export default function App() {
   };
 
   const runForState = async (state) => {
-    toast.info(`Running pipeline for ${state}…`);
+    toast.info(`Pipeline started for ${state}…`);
     try {
-      const { data } = await axios.post(`${API}/agents/run/${state}`, {}, { timeout: 300_000 });
-      const okCount = data.results?.filter((r) => r.ok).length ?? 0;
-      const totalCount = data.results?.length ?? 0;
-      if (data.ok) toast.success(`${state}: ${okCount}/${totalCount} stages ok`);
-      else toast.error(`${state}: ${okCount}/${totalCount} stages ok — check runs`);
+      const { data } = await axios.post(`${API}/agents/run/${state}`, {}, { timeout: 30_000 });
+      if (data.started) {
+        toast.success(`${state}: running in background — watch the Runs tab`);
+      } else if (data.ok) {
+        const okCount = data.results?.filter((r) => r.ok).length ?? 0;
+        toast.success(`${state}: ${okCount}/${data.results?.length ?? 0} stages ok`);
+      } else {
+        toast.error(`${state}: pipeline finished with errors`);
+      }
       loadStats(); refresh();
     } catch (e) {
       toast.error(`${state} error: ${e.response?.data?.message ?? e.message}`);
@@ -648,7 +669,7 @@ export default function App() {
                   <div><div className="text-neutral-500 text-xs">Uptime</div><div className="font-medium">{health?.uptimeSec ?? "—"}s</div></div>
                   <div><div className="text-neutral-500 text-xs">Memory</div><div className="font-medium">{health?.memoryMB ?? "—"} MB</div></div>
                   <div><div className="text-neutral-500 text-xs">Version</div><div className="font-medium">{health?.version ?? "—"}</div></div>
-                  <div><div className="text-neutral-500 text-xs">States</div><div className="font-medium">{(() => { const s = health?.states; if (Array.isArray(s)) return s.join(", ") || "—"; if (s && typeof s === "object") return s.allStates ? "all (36)" : (Array.isArray(s.enabled) ? s.enabled.join(", ") : (s.enabled || "—")); return "—"; })()}</div></div>
+                  <div><div className="text-neutral-500 text-xs">States</div><div className="font-medium">{formatStates(health?.states)}</div></div>
                 </div>
                 <Separator className="my-4" />
                 <pre className="text-xs font-mono bg-neutral-100 rounded-md p-3 overflow-auto max-h-96" data-testid="system-json">
