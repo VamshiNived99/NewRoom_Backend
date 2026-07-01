@@ -10,7 +10,7 @@ export class ImageStorageAgent extends BaseAgent {
   public readonly name = 'image-storage';
 
   protected async execute(context: Record<string, unknown>): Promise<AgentResult> {
-    const batch = (context.batchSize as number) ?? 20;
+    const batch = (context.batchSize as number) ?? 5;
     // Find published articles that still have an original http(s) image_url and no stored copy
     const pending: ProcessedArticle[] = await processedRepo
       .listByStatus('published', 100)
