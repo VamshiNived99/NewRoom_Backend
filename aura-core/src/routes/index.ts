@@ -11,6 +11,7 @@ import { env, enabledStates, isAllStatesEnabled, defaultLanguages } from '../con
 import { testDbConnection, supabase } from '../database/client.js';
 import { generateApiKey } from './auth.js';
 import { ensureBucket } from '../storage/images.js';
+import { verifyDatabase, AURA_SCHEMA } from '../database/verify.js';
 
 const listArticlesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(20),
@@ -440,5 +441,27 @@ export async function registerRoutes(app: FastifyInstance) {
   app.post('/api/admin/storage/bootstrap', async () => {
     const ok = await ensureBucket();
     return { bucket: 'aura-images', ready: ok };
+  });
+
+  /**
+   * GET /api/database/status
+   * Live schema + table + row-count report. Use to confirm the aura schema
+   * is fully provisioned and every required table exists.
+   */
+  app.get('/api/database/status', async () => {
+    const status = await verifyDatabase();
+    return {
+      schema: AURA_SCHEMA,
+      ok: status.ok,
+      connected: status.connected,
+      schema_exists: status.schema_exists,
+      missing_tables: status.missing_tables,
+      tables: status.tables,
+      totals: status.totals,
+      checked_at: status.checked_at,
+      hint: status.ok
+        ? undefined
+        : 'To view tables in Supabase dashboard, switch the schema selector from "public" to "aura" (Table Editor top-left dropdown).',
+    };
   });
 }

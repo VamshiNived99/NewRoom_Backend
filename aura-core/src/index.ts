@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { logger } from './logger/index.js';
 import { scheduler } from './agent-sdk/scheduler.js';
 import { agentRegistry } from './agent-sdk/registry.js';
+import { startupDatabaseCheck } from './database/verify.js';
 import { DiscoveryAgent } from './agents/discovery/index.js';
 import { ExtractionAgent } from './agents/extractor/index.js';
 import { AIProcessorAgent } from './agents/ai-processor/index.js';
@@ -17,6 +18,17 @@ import {
 } from './agents/placeholders/index.js';
 
 async function main() {
+  // Boot-time DB verification: proves aura schema + all required tables exist
+  // before we register agents. Logs a clear error but still boots so the
+  // admin UI (which shows a fix banner) is reachable.
+  const dbStatus = await startupDatabaseCheck();
+  if (!dbStatus.ok) {
+    logger.warn(
+      { missing: dbStatus.missing_tables, err: dbStatus.error },
+      'Database is not fully ready — API will boot but agents may fail. See /api/database/status',
+    );
+  }
+
   // Register agents
   const discovery = new DiscoveryAgent();
   const extraction = new ExtractionAgent();

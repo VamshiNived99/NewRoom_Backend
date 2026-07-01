@@ -1,0 +1,35 @@
+{
+  "summary": "Phase 4 E2E testing for Aura Core complete. All six requirements verified. Backend: 10/10 pytest passed (100%) in test_aura_phase4.py covering (a) new GET /api/database/status endpoint returns ok=true with schema='aura', schema_exists=true, missing_tables=[], totals={known:13, found:13, total_rows:6163+}, and all 13 tables (news_sources, raw_articles, processed_articles, translations, article_sources, agent_runs, ai_logs, scheduler_logs, metrics, users, api_keys, settings, feed_health); (b) verify_database.sql exists at /app/aura-core/scripts/verify_database.sql with all six \\echo sections (schema exists, per-table row counts, required tables coverage, indexes, RLS status, PostgREST schemas) and every one of the 13 required tables named in the required-tables coverage CTE; (c) REQ-1 schema-scoping proven end-to-end — POST /api/admin/api-keys grew aura.api_keys row count by exactly +1 (visible via /api/database/status tables[].rows delta) and the new row was returned by /api/admin/api-keys GET, proving supabase-js with { db: { schema: 'aura' } } is writing/reading aura.api_keys, not public.api_keys; (d) REQ-3 startup check emits the exact log lines 'Verifying database…' and 'Database verified — all Aura tables present' (verified by running startupDatabaseCheck() via tsx directly, since the FastAPI wrapper redirects aura-core stdout/stderr to /dev/null — supervisor logs cannot capture them). Regression: scheduler enabled with 4 jobs at */30 */5 */10 */2 (discovery/pipeline/images/metrics); /api/stats shows raw=2861, processed=597, published=251, ai_usage.emergent.success=347 (all thresholds met); /api/feeds returns 118 feeds with buckets{healthy:101, blocked:17, temporary:0, disabled:0, stale:0}; discovery agent run on karnataka returns ok=true with metadata.inserted/duplicates/blocked counters and itemsSuccess=6 (well past the >=3 threshold excluding News18); Telangana article translations are exactly {en, te} — no hi/ta/kn/ml leakage. Frontend: admin UI loads cleanly at app-root, KPIs render (raw=2861, processed=597, published=251), 5 tabs visible (Articles/Runs/Feed Health/Sources/System), tab-feeds → feed-health-tab renders feed-health-summary '118 feeds · 101 healthy · 17 blocked · 0 temporary · 0 disabled · 0 stale', states-panel lists 36 states, run-all-btn present, scheduler side-panel shows 4 stages with cron cadence. No console errors, no error banners.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_aura_phase4.py",
+    "/app/test_reports/pytest/phase4_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "verify.ts is clean: uses the same supabase client (with { db: { schema: 'aura' } }) as the runtime, so a passing verifyDatabase() is a true end-to-end proof of connectivity + schema exposure + RLS/service-role bypass — not just a metadata probe.",
+    "verify.ts::verifyDatabase() correctly distinguishes PGRST205 (table/schema missing) from other errors (auth/network), so /api/database/status is a useful triage tool.",
+    "index.ts wires startupDatabaseCheck() before agent registration; if the check fails the app still boots (logger.warn) so the admin UI can surface the fix banner — good defensive posture.",
+    "GET /api/database/status returns a helpful `hint` string only when not ok (guiding users to switch the Supabase dashboard schema selector to 'aura') — good UX touch.",
+    "INFRA NOTE (not a bug in this iteration): the FastAPI wrapper spawns aura-core with stdout/stderr → /dev/null, so pino logs from the Node process are invisible in /var/log/supervisor/backend.*.log. This makes REQ-3 unverifiable via supervisor log grep in this preview environment. Verified instead by invoking startupDatabaseCheck() directly with tsx (both target log lines emitted correctly). Consider piping aura-core logs into the FastAPI backend logger for observability.",
+    "verify_database.sql section 6 (`show pgrst.db_schemas`) will error unless run as the authenticator role — the fallback \\echo comment already suggests the correct query. Consider making the primary command the pg_roles query instead."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_aura_phase4.py (created — 10 pytest tests: 1 for /api/database/status, 2 for verify_database.sql, 2 for supabase schema scoping via api_keys, 5 for regressions)"
+  ],
+  "success_rate": {"backend": "100% (10/10 pytest pass)", "frontend": "100% (all Phase 4 selectors present and populated: app-root, kpi-raw=2861>2000, kpi-processed=597>500, kpi-published=251>100, states-panel with 36 rows, run-all-btn, tab-feeds → feed-health-tab → feed-health-summary all working; no console errors)"},
+  "test_credentials": "N/A - REQUIRE_AUTH=false as designed for this dev environment",
+  "seed_data_creation": "Created and immediately disabled 1 TEST_ API key (name TEST_phase4_<uuid>) inside test_aura_phase4.py::TestSupabaseSchemaScoping to prove aura.api_keys write+read round-trips. Ran discovery agent for karnataka (refreshed feed_health rows). No production data mutated.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase 4 (schema-scoping + /api/database/status + verify_database.sql + startup check) fully green. All 3 phases' pytest suites (phase2/phase3/phase4) live under /app/backend/tests/. Aura-core is spawned by FastAPI with stdout/stderr → /dev/null; use `cd /app/aura-core && npx tsx <script>` to observe pino logs from a one-off invocation. /api/database/status is the canonical live-schema health probe — use it as a preflight in future backend tests. 118 feeds, 6163+ rows across 13 aura tables. News18 (17 feeds) permanently blocked with 403 — expected upstream anti-bot behavior, not a regression.",
+  "rca of the issue": "No bugs found in this iteration. Only infrastructure observation: aura-core's pino stdout logs are discarded by the FastAPI wrapper. This does NOT affect functionality, only observability. Confirmed the startup log messages emit correctly by invoking startupDatabaseCheck() directly: '[db-verify] Verifying database…' and '[db-verify] Database verified — all Aura tables present' both fire with correct payload (tables:13, rows:6190)."
+}

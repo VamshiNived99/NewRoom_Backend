@@ -59,12 +59,48 @@ Copy `.env.example` → `.env` and fill in:
 
 ## Database setup (one time)
 
-```bash
-# From aura-core/
-yarn migrate           # prints migration SQL and (if EMERGENT_AI_URL is set) POSTs it
+**Aura Core's tables live in a dedicated `aura` schema** (not `public`) so we
+never conflict with tables from other apps you might have in the same Supabase
+project.
+
+### Viewing tables in the Supabase dashboard
+
+The Table Editor defaults to `public`. To see the 13 Aura tables:
+
+1. Open the [Table Editor](https://supabase.com/dashboard/project/_/editor)
+2. Click the **schema dropdown** at the top-left (it says **`public`** by default)
+3. Select **`aura`** — you'll see: `agent_runs`, `ai_logs`, `api_keys`,
+   `article_sources`, `feed_health`, `metrics`, `news_sources`,
+   `processed_articles`, `raw_articles`, `scheduler_logs`, `settings`,
+   `translations`, `users`.
+
+Or from the SQL editor:
+
+```sql
+select table_schema, table_name
+from information_schema.tables
+where table_schema = 'aura'
+order by table_name;
 ```
 
-Or paste `src/database/migrations/001_init.sql` into the Supabase SQL editor.
+### Verifying the database
+
+Three options — pick whichever is easiest:
+
+- **From code:** run `yarn migrate` from `aura-core/`. Prints migration SQL and
+  (if `DATABASE_URL` is set) executes it via psycopg.
+- **From the app:** hit `GET /api/database/status` — returns schema, table
+  list, row counts, and any missing tables. There's also a startup log line
+  `Database verified — all Aura tables present`.
+- **From the Supabase SQL editor:** paste
+  `aura-core/scripts/verify_database.sql`. It prints the schema, per-table
+  row counts + sizes, index list, RLS status, and confirms
+  `pgrst.db_schemas` includes `aura`.
+
+### Applying migrations manually
+
+Paste `src/database/migrations/001_init.sql` then `002_phase3.sql` into the
+Supabase SQL editor. Both are idempotent.
 
 ## Development
 
@@ -95,6 +131,7 @@ docker compose -f docker/docker-compose.yml up -d
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Liveness + provider + scheduler status |
+| GET | `/api/database/status` | `aura` schema + table + row-count report |
 | GET | `/api/stats` | Article counters + AI usage |
 | GET | `/api/articles` | Published articles (with translations) |
 | GET | `/api/articles/:id` | Single article |
