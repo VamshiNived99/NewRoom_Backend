@@ -25,6 +25,8 @@ const AGENTS = [
   { name: "translator", label: "Translator", desc: "6 Indian languages", icon: Languages, color: "text-amber-700" },
   { name: "quality", label: "Quality Checker", desc: "Validate before publish", icon: CheckCircle2, color: "text-teal-600" },
   { name: "publisher", label: "Publisher", desc: "Mark as published", icon: Newspaper, color: "text-rose-600" },
+  { name: "health", label: "Health", desc: "Probe DB & providers", icon: Activity, color: "text-green-600" },
+  { name: "metrics", label: "Metrics", desc: "Refresh counters", icon: Database, color: "text-indigo-600" },
 ];
 
 function StatDot({ ok, testId }) {
