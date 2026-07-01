@@ -60,7 +60,7 @@ def _start_node() -> None:
     env.setdefault("HOST", NODE_HOST)
     env.setdefault("EMERGENT_AI_URL", f"http://127.0.0.1:8001/internal/ai/generate")
     _node_proc = subprocess.Popen(
-        ["tsx", "src/index.ts"],
+        ["/app/aura-core/node_modules/.bin/tsx", "src/index.ts"],
         cwd=NODE_CWD,
         env=env,
         stdout=subprocess.DEVNULL,  # logs go to pino stdout — captured by supervisor via parent
