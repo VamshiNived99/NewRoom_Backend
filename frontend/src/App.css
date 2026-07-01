@@ -1,0 +1,4 @@
+/* Aura Core admin – base styles handled by Tailwind + shadcn */
+.App {
+  min-height: 100vh;
+}

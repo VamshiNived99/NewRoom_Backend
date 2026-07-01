@@ -1,0 +1,70 @@
+{
+  "state": "telangana",
+  "displayName": "Telangana",
+  "language": "te",
+  "priority": 9,
+  "districts": [
+    "Adilabad", "Bhadradri Kothagudem", "Hanumakonda", "Hyderabad", "Jagtial",
+    "Jangaon", "Jayashankar Bhupalpally", "Jogulamba Gadwal", "Kamareddy",
+    "Karimnagar", "Khammam", "Komaram Bheem Asifabad", "Mahabubabad",
+    "Mahabubnagar", "Mancherial", "Medak", "Medchal-Malkajgiri", "Mulugu",
+    "Nagarkurnool", "Nalgonda", "Narayanpet", "Nirmal", "Nizamabad",
+    "Peddapalli", "Rajanna Sircilla", "Rangareddy", "Sangareddy", "Siddipet",
+    "Suryapet", "Vikarabad", "Wanaparthy", "Warangal", "Yadadri Bhuvanagiri"
+  ],
+  "rssFeeds": [
+    {
+      "name": "The Hindu - Telangana",
+      "url": "https://www.thehindu.com/news/national/telangana/feeder/default.rss",
+      "priority": 9,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - Hyderabad",
+      "url": "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss",
+      "priority": 9,
+      "category": "general"
+    },
+    {
+      "name": "Deccan Chronicle - Telangana",
+      "url": "https://www.deccanchronicle.com/rss_feed/",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "Times of India - Hyderabad",
+      "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128816011.cms",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "News18 - Telangana",
+      "url": "https://www.news18.com/rss/telangana.xml",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "Indian Express - Hyderabad",
+      "url": "https://indianexpress.com/section/cities/hyderabad/feed/",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 6,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [
+    {"name": "The Hindu", "domain": "thehindu.com", "trust": 0.95},
+    {"name": "Deccan Chronicle", "domain": "deccanchronicle.com", "trust": 0.85},
+    {"name": "Times of India", "domain": "timesofindia.indiatimes.com", "trust": 0.85},
+    {"name": "Indian Express", "domain": "indianexpress.com", "trust": 0.9},
+    {"name": "News18", "domain": "news18.com", "trust": 0.8}
+  ],
+  "governmentWebsites": [
+    {"name": "Telangana State Portal", "url": "https://www.telangana.gov.in"},
+    {"name": "GHMC", "url": "https://www.ghmc.gov.in"}
+  ]
+}

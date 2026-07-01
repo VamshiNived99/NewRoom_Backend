@@ -1,0 +1,32 @@
+version: "3.9"
+
+services:
+  aura-core:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: aura-core:latest
+    container_name: aura-core
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      EMERGENT_AI_URL: ${EMERGENT_AI_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      AI_PROVIDER_PRIORITY: ${AI_PROVIDER_PRIORITY:-openrouter,ollama,stub}
+      STATES_ENABLED: ${STATES_ENABLED:-telangana}
+      DEFAULT_LANGUAGES: ${DEFAULT_LANGUAGES:-en,te,hi,ta,kn,ml}
+      ENABLE_SCHEDULER: "true"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
