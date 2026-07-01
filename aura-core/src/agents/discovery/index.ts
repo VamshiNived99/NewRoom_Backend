@@ -5,46 +5,36 @@ import { BaseAgent, type AgentResult } from '../../agent-sdk/base-agent.js';
 import { retry } from '../../agent-sdk/retry.js';
 import { metrics } from '../../agent-sdk/metrics.js';
 import { sourcesRepo, rawArticlesRepo, type NewsSource, type RawArticle } from '../../database/repositories.js';
+import { feedHealthRepo } from '../../database/feed-health-repo.js';
 import { loadStateConfig, loadAllStates } from '../../config/state-loader.js';
 import { enabledStates, isAllStatesEnabled } from '../../config/env.js';
 import { normalizeUrl, isValidHttpUrl } from '../../utils/url.js';
 import { sha256 } from '../../utils/hash.js';
 
 const UA = 'Mozilla/5.0 (compatible; AuraNewsBot/1.0; +https://aura.app)';
-
-// rss-parser handles RSS 2.0 / Atom / RDF. We call parseString on already-
-// decompressed text so gzip/deflate encoding is never a problem.
 const parser = new Parser({ timeout: 20_000 });
 
-/**
- * Fetches a feed URL using axios (which auto-decompresses gzip/deflate),
- * follows redirects, and parses the body with rss-parser. Handles common
- * anti-bot 403 by falling back to a browser-like Accept header on retry.
- */
-async function fetchFeed(url: string): Promise<Parser.Output<unknown>> {
-  const attempt = async (accept: string) => {
-    const { data, headers } = await axios.get<string>(url, {
+interface FetchResult { feed: Parser.Output<unknown>; status: number; ms: number }
+
+async function fetchFeed(url: string): Promise<FetchResult> {
+  const attempt = async (accept: string): Promise<FetchResult> => {
+    const started = Date.now();
+    const resp = await axios.get<string>(url, {
       timeout: 20_000,
       responseType: 'text',
       maxRedirects: 5,
       decompress: true,
-      headers: {
-        'User-Agent': UA,
-        Accept: accept,
-        'Accept-Language': 'en-IN,en;q=0.9',
-      },
+      headers: { 'User-Agent': UA, Accept: accept, 'Accept-Language': 'en-IN,en;q=0.9' },
       validateStatus: (s) => s < 400,
     });
-    const ct = String(headers['content-type'] ?? '').toLowerCase();
-    if (typeof data !== 'string' || data.length === 0) {
-      throw new Error(`Empty feed body (content-type=${ct})`);
-    }
-    return parser.parseString(data);
+    const ms = Date.now() - started;
+    if (typeof resp.data !== 'string' || resp.data.length === 0) throw new Error(`Empty feed body`);
+    const feed = await parser.parseString(resp.data);
+    return { feed, status: resp.status, ms };
   };
   try {
     return await attempt('application/rss+xml, application/atom+xml, application/xml, text/xml, */*');
   } catch (err) {
-    // On XML parse issues or 403, retry once with a browser-y Accept header.
     if (err instanceof AxiosError && err.response?.status === 403) {
       return attempt('text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8');
     }
@@ -96,28 +86,29 @@ export class DiscoveryAgent extends BaseAgent {
       }
     }
 
-    // 2. Fetch active sources for these states from DB
+    // 2. Fetch fetchable sources for these states from DB (skips blocked-recently)
     const sources: NewsSource[] = [];
     for (const state of statesToProcess) {
       try {
-        const list = await sourcesRepo.listActive(state);
+        const list = await sourcesRepo.listFetchable(state);
         sources.push(...list);
       } catch (err) {
-        this.log.warn({ state, err: (err as Error).message }, 'Failed to list active sources');
+        this.log.warn({ state, err: (err as Error).message }, 'Failed to list fetchable sources');
       }
     }
 
     if (sources.length === 0) {
-      this.log.warn('No sources to fetch (empty state list or DB empty)');
+      this.log.warn('No fetchable sources (blocked/inactive or empty state list)');
       return { itemsProcessed: 0, itemsSuccess: 0, itemsFailed: 0, metadata: { note: 'no sources', states: statesToProcess, seededSources } };
     }
 
-    // 3. Concurrent fetch with per-feed retry and isolation
+    // 3. Concurrent fetch with per-feed retry and health recording
     let inserted = 0;
     let duplicates = 0;
     let feedFailed = 0;
     let feedOk = 0;
-    const failedFeeds: Array<{ name: string; state: string; error: string }> = [];
+    let feedBlocked = 0;
+    const failedFeeds: Array<{ name: string; state: string; error: string; status?: number }> = [];
 
     const limit = pLimit(6);
     await Promise.all(
@@ -125,15 +116,14 @@ export class DiscoveryAgent extends BaseAgent {
         limit(async () => {
           const feedStart = Date.now();
           try {
-            const feed = await retry(() => fetchFeed(src.url), {
+            const { feed, status, ms } = await retry(() => fetchFeed(src.url), {
               maxAttempts: 3,
               baseDelayMs: 500,
               maxDelayMs: 4000,
               shouldRetry: (err) => {
                 if (!axios.isAxiosError(err)) return true;
                 const s = err.response?.status;
-                // Skip retries for permanent failures.
-                return !(s === 404 || s === 410 || s === 451);
+                return !(s === 403 || s === 404 || s === 410 || s === 451);
               },
             });
             const items = (feed.items ?? []).filter((it) => it.link && isValidHttpUrl(it.link!));
@@ -161,15 +151,30 @@ export class DiscoveryAgent extends BaseAgent {
             feedOk += 1;
             metrics.incr('discovery.feeds.success', 1, { state: src.state });
             metrics.timing('discovery.feed.ms', Date.now() - feedStart, { name: src.name });
-            if (src.id) await sourcesRepo.markFetched(src.id, true).catch(() => undefined);
-            this.log.info({ state: src.state, source: src.name, items: items.length, inserted: res.inserted, duplicates: res.duplicates }, 'Feed OK');
+            if (src.id) {
+              await sourcesRepo.markFetched(src.id, true, status).catch(() => undefined);
+              await feedHealthRepo.record({
+                feed_id: src.id, ok: true, http_status: status,
+                response_ms: ms, items_fetched: items.length, items_inserted: res.inserted,
+              });
+            }
+            this.log.info({ state: src.state, source: src.name, items: items.length, inserted: res.inserted }, 'Feed OK');
           } catch (err) {
             feedFailed += 1;
             const message = (err as Error).message;
-            failedFeeds.push({ name: src.name, state: src.state, error: message.slice(0, 200) });
+            const httpStatus = axios.isAxiosError(err) ? err.response?.status : undefined;
+            const isPermanent = httpStatus === 403 || httpStatus === 451 || (src.failure_count ?? 0) >= 4;
+            if (isPermanent) feedBlocked += 1;
+            failedFeeds.push({ name: src.name, state: src.state, error: message.slice(0, 200), status: httpStatus });
             metrics.incr('discovery.feeds.failed', 1, { state: src.state });
-            if (src.id) await sourcesRepo.markFetched(src.id, false).catch(() => undefined);
-            this.log.warn({ state: src.state, source: src.name, err: message }, 'Feed FAILED');
+            if (src.id) {
+              await sourcesRepo.markFetched(src.id, false, httpStatus, message).catch(() => undefined);
+              await feedHealthRepo.record({
+                feed_id: src.id, ok: false, http_status: httpStatus ?? null, error: message.slice(0, 300),
+                response_ms: Date.now() - feedStart,
+              });
+            }
+            this.log.warn({ state: src.state, source: src.name, status: httpStatus, err: message }, 'Feed FAILED');
           }
         }),
       ),
@@ -185,6 +190,7 @@ export class DiscoveryAgent extends BaseAgent {
         feeds: sources.length,
         inserted,
         duplicates,
+        blocked: feedBlocked,
         failedFeeds: failedFeeds.slice(0, 20),
       },
     };

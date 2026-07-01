@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { processedRepo, sourcesRepo, rawArticlesRepo, agentRunsRepo, aiLogsRepo } from '../database/repositories.js';
+import { feedHealthRepo } from '../database/feed-health-repo.js';
 import { agentRegistry } from '../agent-sdk/registry.js';
 import { scheduler } from '../agent-sdk/scheduler.js';
 import { metrics } from '../agent-sdk/metrics.js';
@@ -8,6 +9,8 @@ import { aiManager } from '../ai/provider-manager.js';
 import { loadAllStates, loadStateConfig } from '../config/state-loader.js';
 import { env, enabledStates, isAllStatesEnabled, defaultLanguages } from '../config/env.js';
 import { testDbConnection, supabase } from '../database/client.js';
+import { generateApiKey } from './auth.js';
+import { ensureBucket } from '../storage/images.js';
 
 const listArticlesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(20),
@@ -137,31 +140,69 @@ export async function registerRoutes(app: FastifyInstance) {
   // GET /api/feeds — feed health across all sources
   app.get('/api/feeds', async () => {
     const sources = await sourcesRepo.list();
-    // A feed is "currently failing" if it has consecutive failures AND its
-    // most recent fetch was NOT successful. failure_count is reset to 0 on success.
-    const currentlyFailing = sources.filter((s) => (s.failure_count ?? 0) > 0);
+    const stats24h = await feedHealthRepo.statsBySource().catch(() => ({}));
     const nowMs = Date.now();
+    const classify = (s: typeof sources[number]) => {
+      if (!s.is_active) return 'disabled';
+      if (s.blocked) return 'blocked';
+      const fc = s.failure_count ?? 0;
+      if (fc > 0 && fc < 5) return 'temporary_failure';
+      const lastMs = s.last_success_at ? nowMs - new Date(s.last_success_at).getTime() : Infinity;
+      if (lastMs < 3600_000) return 'healthy';
+      return 'stale';
+    };
+    const buckets = { healthy: 0, temporary_failure: 0, blocked: 0, disabled: 0, stale: 0 };
+    const items = sources.map((s) => {
+      const cls = classify(s);
+      buckets[cls] = (buckets[cls] ?? 0) + 1;
+      const st = s.id ? stats24h[s.id] : undefined;
+      return {
+        id: s.id, state: s.state, name: s.name, url: s.url,
+        priority: s.priority, is_active: s.is_active, blocked: !!s.blocked,
+        blocked_at: s.blocked_at ?? null,
+        last_http_status: s.last_http_status ?? null,
+        last_error: s.last_error ?? null,
+        failure_count: s.failure_count ?? 0,
+        last_fetched_at: s.last_fetched_at, last_success_at: s.last_success_at,
+        avg_response_ms: st?.avg_ms ?? null,
+        success_rate_24h: st ? (st.total ? Math.round((st.ok / st.total) * 100) : null) : null,
+        status: cls,
+      };
+    });
     return {
       total: sources.length,
       active: sources.filter((s) => s.is_active).length,
-      failing: currentlyFailing.length,
-      recently_fetched: sources.filter((s) => s.last_fetched_at && (nowMs - new Date(s.last_fetched_at).getTime()) < 3600_000).length,
-      byState: sources.reduce<Record<string, number>>((acc, s) => {
-        acc[s.state] = (acc[s.state] ?? 0) + 1;
-        return acc;
-      }, {}),
-      items: sources.map((s) => ({
-        id: s.id,
-        state: s.state,
-        name: s.name,
-        url: s.url,
-        priority: s.priority,
-        is_active: s.is_active,
-        failure_count: s.failure_count ?? 0,
-        last_fetched_at: s.last_fetched_at,
-        last_success_at: s.last_success_at,
-      })),
+      buckets,
+      failing: buckets.temporary_failure + buckets.blocked,
+      items,
     };
+  });
+
+  // POST /api/feeds/:id/unblock
+  app.post('/api/feeds/:id/unblock', async (req) => {
+    const { id } = req.params as { id: string };
+    await sourcesRepo.unblock(id);
+    return { ok: true, id };
+  });
+
+  // POST /api/feeds/:id/enable
+  app.post('/api/feeds/:id/enable', async (req) => {
+    const { id } = req.params as { id: string };
+    await sourcesRepo.setActive(id, true);
+    return { ok: true, id };
+  });
+
+  // POST /api/feeds/:id/disable
+  app.post('/api/feeds/:id/disable', async (req) => {
+    const { id } = req.params as { id: string };
+    await sourcesRepo.setActive(id, false);
+    return { ok: true, id };
+  });
+
+  // GET /api/feeds/health/history
+  app.get('/api/feeds/health/history', async () => {
+    const rows = await feedHealthRepo.recent(200);
+    return { total: rows.length, items: rows };
   });
 
   // GET /api/states
@@ -362,5 +403,42 @@ export async function registerRoutes(app: FastifyInstance) {
     const res = await scheduler.runNow(name);
     if (!res.ok) return reply.code(400).send(res);
     return res;
+  });
+
+  // ------------- API key management (admin) -------------
+  const createKeyBody = z.object({
+    name: z.string().min(1).max(80),
+    role: z.enum(['admin', 'developer', 'read_only']).default('read_only'),
+  });
+  app.post('/api/admin/api-keys', async (req, reply) => {
+    const body = createKeyBody.parse(req.body);
+    const { key, prefix, hash } = generateApiKey();
+    const { data, error } = await supabase
+      .from('api_keys')
+      .insert({ name: body.name, role: body.role, key_hash: hash, key_prefix: prefix, is_active: true })
+      .select('id, name, role, key_prefix, created_at')
+      .single();
+    if (error) return reply.code(500).send({ error: error.message });
+    // Return the raw key ONCE. Never stored plaintext.
+    return reply.code(201).send({ ...data, api_key: key, warning: 'Save this key — it will not be shown again.' });
+  });
+
+  app.get('/api/admin/api-keys', async () => {
+    const { data, error } = await supabase.from('api_keys').select('id, name, role, key_prefix, is_active, created_at, last_used_at').order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return { items: data ?? [] };
+  });
+
+  app.delete('/api/admin/api-keys/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { error } = await supabase.from('api_keys').update({ is_active: false }).eq('id', id);
+    if (error) throw new Error(error.message);
+    return reply.code(200).send({ ok: true, id, disabled: true });
+  });
+
+  // ------------- Storage bootstrap -------------
+  app.post('/api/admin/storage/bootstrap', async () => {
+    const ok = await ensureBucket();
+    return { bucket: 'aura-images', ready: ok };
   });
 }

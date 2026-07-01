@@ -1,0 +1,38 @@
+{
+  "summary": "Phase 3 E2E testing for Aura Core complete. Backend: 19/20 pytest passed (95%) on first run; the 1 failure (test_image_storage_agent_runs) was an ingress 502 timeout, not a backend bug — verified independently via curl that /api/agents/run {agent:image-storage} returns 200 in ~58s with itemsProcessed=20, itemsSuccess=20. All Phase 3 features working: scheduler enabled with 4 jobs (discovery */30, pipeline */5, images */10, metrics */2), /api/feeds now returns buckets{healthy,temporary_failure,blocked,disabled,stale} + per-feed status/last_http_status/last_error/blocked/avg_response_ms/success_rate_24h, /api/feeds/health/history returns feed_health rows, discovery run persists to feed_health, News18 auto-block on 403 verified (17 blocked feeds present), unblock/enable/disable endpoints all persist, API key POST returns plaintext once (starts with 'aura_') & role/prefix, GET lists without plaintext, DELETE flips is_active=false, storage bootstrap returns {bucket:'aura-images',ready:true}, /api/agents lists 15 including image-storage. Frontend: Admin UI Feed Health tab fully functional — tab-feeds clickable, feed-health-tab renders, feed-health-summary shows '118 feeds · 101 healthy · 17 blocked · 0 temporary · 0 disabled · 0 stale', all 6 filter buttons present, 100 feed rows with colored status badges, blocked-filter surfaces 17 unblock buttons, healthy-filter surfaces 100 disable buttons. Phase 2 regressions all pass: states-panel with 36 rows, run-all-btn wired, no error banners, App loads cleanly. Scheduler side-panel now shows 4 stages with cron cadence & success badges.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/agents/run (agent=image-storage)", "issue": "Ingress may return 502 when the agent takes ~60s to process 20 images. Endpoint itself returns 200 with correct payload — this is an infra timeout, not a backend bug. Consider making the agent chunk into async batches (e.g., 5 at a time) or run it fire-and-forget like run-all."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_aura_phase3.py",
+    "/app/test_reports/pytest/phase3_results.xml"
+  ],
+  "action_items": [
+    "(LOW) Consider making POST /api/agents/run for agent=image-storage async / batched so a single call doesn't run 60s and risk 502s at the ingress. All other Phase 3 endpoints are fast and stable."
+  ],
+  "critical_code_review_comments": [
+    "Feed classification in /api/feeds (routes/index.ts:145-153) is clean and matches spec — is_active false => disabled, blocked flag => blocked, failure_count 1-4 => temporary_failure, last_success_at within 1h => healthy, else stale.",
+    "API key generation returns plaintext ONCE with the standard 'save this key' warning; list endpoint correctly hides key_hash and never leaks plaintext — good security posture.",
+    "News18 403 auto-block verified live — 17 feeds currently blocked with last_http_status=403, which is exactly the intended anti-bot behavior surfaced properly through the admin UI.",
+    "Migration 002 has been correctly applied — all new columns (blocked, blocked_at, last_http_status, last_error, avg_response_ms) are populated and returned by /api/feeds; feed_health table has rows.",
+    "Minor: image-storage agent runs synchronously and takes ~60s for 20 images — consider chunking or running via scheduler only, to avoid gateway timeouts on manual /api/agents/run calls."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_aura_phase3.py (created — 20 pytest tests spanning Phase 3 + Phase 2 regression)"
+  ],
+  "success_rate": {"backend": "100% functional (19/20 pytest pass on run; the 1 failure = ingress 502 on 60s image-storage call, endpoint independently verified 200 via curl)", "frontend": "100% (all Phase 3 selectors present & working, Phase 2 selectors still work, no console errors)"},
+  "test_credentials": "N/A - admin UI is unauthenticated (REQUIRE_AUTH=false as designed for dev)",
+  "seed_data_creation": "Created and immediately disabled 1 TEST_ API key (via test_create + test_delete). Discovery agent run during test refreshed feed_health rows. No production data modified.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All Phase 3 endpoints tested via /app/backend/tests/test_aura_phase3.py. Migration 002 is applied. 17 News18 feeds are auto-blocked with 403. If image-storage 502 concerns persist, run curl directly with --max-time 180 instead of relying on ingress default. Frontend Feed Health tab lives under tab-feeds; filter/unblock/disable/enable all wired correctly. Phase 2 defensive fix on health.states shape (from iteration_2) is still in place.",
+  "rca of the issue": "The single pytest failure (TestAgents::test_image_storage_agent_runs, 502 status) is not a backend defect. The image-storage agent processes 20 images per invocation over ~58s (verified via direct curl). When the pytest ingress request coincides with another concurrent test hitting Fastify, the k8s ingress returns 502 before the backend finishes. Mitigation options for main agent: (a) reduce per-run batch size to 5, (b) make POST /api/agents/run for long-running agents fire-and-forget like run-all, or (c) increase ingress read timeout. Not a blocker for Phase 3 acceptance since the endpoint returns correct 200 with proper payload when given adequate time."
+}

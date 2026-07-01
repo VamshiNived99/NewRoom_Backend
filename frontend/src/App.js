@@ -538,6 +538,108 @@ function SourcesTab() {
   );
 }
 
+function FeedHealthTab() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await axios.get(`${API}/feeds`);
+      setData(res.data);
+    } catch { /* ignore */ } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); const id = setInterval(load, 30_000); return () => clearInterval(id); }, []);
+  const action = async (id, verb) => {
+    setBusyId(id + verb);
+    try {
+      await axios.post(`${API}/feeds/${id}/${verb}`);
+      toast.success(`${verb} ok`);
+      await load();
+    } catch (e) {
+      toast.error(`${verb} failed: ${e.response?.data?.error ?? e.message}`);
+    } finally { setBusyId(null); }
+  };
+  const items = (data?.items ?? []).filter((i) => filter === "all" || i.status === filter);
+  const badgeVariant = (s) => ({ healthy: "default", temporary_failure: "secondary", blocked: "destructive", disabled: "outline", stale: "secondary" }[s] ?? "outline");
+  return (
+    <Card data-testid="feed-health-tab">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle>Feed Health</CardTitle>
+          <CardDescription data-testid="feed-health-summary">
+            {data ? `${data.total} feeds · ${data.buckets.healthy} healthy · ${data.buckets.blocked} blocked · ${data.buckets.temporary_failure} temporary · ${data.buckets.disabled} disabled · ${data.buckets.stale} stale` : "Loading…"}
+          </CardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          {["all", "healthy", "temporary_failure", "blocked", "disabled", "stale"].map((f) => (
+            <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)} data-testid={`feed-filter-${f}`}>
+              {f.replace("_", " ")}
+            </Button>
+          ))}
+          <Button size="sm" variant="outline" onClick={load} data-testid="feed-health-refresh"><RefreshCw className="h-4 w-4" /></Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="text-sm text-neutral-500">Loading…</div>
+        ) : items.length === 0 ? (
+          <div className="text-sm text-neutral-500" data-testid="feeds-empty">No feeds in "{filter}" state.</div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Feed</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>HTTP</TableHead>
+                <TableHead>Avg ms</TableHead>
+                <TableHead>Success 24h</TableHead>
+                <TableHead>Last fetch</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.slice(0, 100).map((f) => (
+                <TableRow key={f.id} data-testid={`feed-row-${f.id}`}>
+                  <TableCell className="max-w-xs truncate font-medium">{f.name}</TableCell>
+                  <TableCell className="text-xs">{f.state}</TableCell>
+                  <TableCell>
+                    <Badge variant={badgeVariant(f.status)} data-testid={`feed-status-${f.id}`}>{f.status.replace("_", " ")}</Badge>
+                  </TableCell>
+                  <TableCell className="tabular-nums text-xs">{f.last_http_status ?? "—"}</TableCell>
+                  <TableCell className="tabular-nums text-xs">{f.avg_response_ms ?? "—"}</TableCell>
+                  <TableCell className="tabular-nums text-xs">{f.success_rate_24h != null ? `${f.success_rate_24h}%` : "—"}</TableCell>
+                  <TableCell className="text-xs text-neutral-500">{f.last_fetched_at?.slice(0, 16).replace("T", " ") ?? "—"}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      {f.blocked && (
+                        <Button size="sm" variant="ghost" disabled={busyId === f.id + "unblock"} onClick={() => action(f.id, "unblock")} data-testid={`feed-unblock-${f.id}`}>
+                          Unblock
+                        </Button>
+                      )}
+                      {f.is_active ? (
+                        <Button size="sm" variant="ghost" disabled={busyId === f.id + "disable"} onClick={() => action(f.id, "disable")} data-testid={`feed-disable-${f.id}`}>
+                          Disable
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="ghost" disabled={busyId === f.id + "enable"} onClick={() => action(f.id, "enable")} data-testid={`feed-enable-${f.id}`}>
+                          Enable
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function App() {
   const { data: health, refresh, loading } = useHealth();
   const [stats, setStats] = useState(null);
@@ -652,11 +754,13 @@ export default function App() {
           <TabsList data-testid="tabs-list">
             <TabsTrigger value="articles" data-testid="tab-articles">Articles</TabsTrigger>
             <TabsTrigger value="runs" data-testid="tab-runs">Runs</TabsTrigger>
+            <TabsTrigger value="feeds" data-testid="tab-feeds">Feed Health</TabsTrigger>
             <TabsTrigger value="sources" data-testid="tab-sources">Sources</TabsTrigger>
             <TabsTrigger value="system" data-testid="tab-system">System</TabsTrigger>
           </TabsList>
           <TabsContent value="articles"><ArticlesTab /></TabsContent>
           <TabsContent value="runs"><RunsTab /></TabsContent>
+          <TabsContent value="feeds"><FeedHealthTab /></TabsContent>
           <TabsContent value="sources"><SourcesTab /></TabsContent>
           <TabsContent value="system">
             <Card data-testid="system-tab">

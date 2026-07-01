@@ -29,6 +29,10 @@ const envSchema = z.object({
   STATES_ENABLED: z.string().default('telangana'),
   DEFAULT_LANGUAGES: z.string().default('en,te,hi,ta,kn,ml'),
   MIN_CONTENT_LENGTH: z.coerce.number().default(200),
+  REQUIRE_AUTH: z
+    .string()
+    .default('false')
+    .transform((v) => v.toLowerCase() === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

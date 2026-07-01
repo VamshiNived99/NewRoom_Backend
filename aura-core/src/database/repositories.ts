@@ -16,6 +16,11 @@ export interface NewsSource {
   last_fetched_at?: string | null;
   last_success_at?: string | null;
   failure_count?: number;
+  blocked?: boolean;
+  last_http_status?: number | null;
+  last_error?: string | null;
+  blocked_at?: string | null;
+  avg_response_ms?: number | null;
   metadata?: Record<string, unknown>;
 }
 
@@ -106,22 +111,60 @@ export const sourcesRepo = {
     const { error } = await supabase.from('news_sources').delete().eq('id', id);
     if (error) throw new Error(error.message);
   },
-  async markFetched(id: string, ok: boolean): Promise<void> {
-    const patch: Partial<NewsSource> = {
-      last_fetched_at: new Date().toISOString(),
-    };
+  async markFetched(id: string, ok: boolean, httpStatus?: number, error?: string): Promise<void> {
+    const now = new Date().toISOString();
     if (ok) {
-      patch.last_success_at = new Date().toISOString();
-      patch.failure_count = 0;
-    }
-    await supabase.from('news_sources').update(patch).eq('id', id);
-    if (!ok) {
-      await supabase.rpc('noop').then(() => undefined).catch(() => undefined);
       await supabase
         .from('news_sources')
-        .update({ failure_count: (await this.getFailureCount(id)) + 1 })
+        .update({
+          last_fetched_at: now,
+          last_success_at: now,
+          failure_count: 0,
+          last_http_status: httpStatus ?? 200,
+          last_error: null,
+          blocked: false,
+          blocked_at: null,
+        })
         .eq('id', id);
+      return;
     }
+    // Failure path: increment count and auto-block on permanent HTTP errors
+    const failures = (await this.getFailureCount(id)) + 1;
+    // Permanent-block criteria: 5+ consecutive failures OR any 403/451
+    const permanent = httpStatus === 403 || httpStatus === 451 || failures >= 5;
+    const patch: Partial<NewsSource> & { blocked_at?: string | null } = {
+      last_fetched_at: now,
+      failure_count: failures,
+      last_http_status: httpStatus ?? null,
+      last_error: (error ?? '').slice(0, 500),
+    };
+    if (permanent) {
+      patch.blocked = true;
+      patch.blocked_at = now;
+    }
+    await supabase.from('news_sources').update(patch).eq('id', id);
+  },
+  async unblock(id: string): Promise<void> {
+    await supabase
+      .from('news_sources')
+      .update({ blocked: false, blocked_at: null, failure_count: 0, last_error: null })
+      .eq('id', id);
+  },
+  async setActive(id: string, isActive: boolean): Promise<void> {
+    await supabase.from('news_sources').update({ is_active: isActive }).eq('id', id);
+  },
+  /**
+   * Returns sources ripe for a retry: unblocked, or blocked-more-than-24h-ago.
+   */
+  async listFetchable(state?: string): Promise<NewsSource[]> {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    let q = supabase.from('news_sources').select('*').eq('is_active', true).order('priority', { ascending: false });
+    if (state) q = q.eq('state', state);
+    // In Supabase: blocked=false OR (blocked=true AND blocked_at<cutoff)
+    q = q.or(`blocked.is.false,and(blocked.eq.true,blocked_at.lt.${cutoff})`);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as NewsSource[];
   },
   async getFailureCount(id: string): Promise<number> {
     const { data } = await supabase.from('news_sources').select('failure_count').eq('id', id).single();

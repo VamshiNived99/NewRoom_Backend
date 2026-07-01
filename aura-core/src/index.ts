@@ -11,6 +11,7 @@ import { QualityAgent } from './agents/quality/index.js';
 import { PublisherAgent } from './agents/publisher/index.js';
 import { HealthAgent } from './agents/health/index.js';
 import { MetricsAgent } from './agents/metrics/index.js';
+import { ImageStorageAgent } from './agents/image-storage/index.js';
 import {
   WeatherAgent, JobsAgent, SportsAgent, FinanceAgent, ElectionAgent, NotificationAgent,
 } from './agents/placeholders/index.js';
@@ -25,11 +26,12 @@ async function main() {
   const publisher = new PublisherAgent();
   const health = new HealthAgent();
   const metricsAgent = new MetricsAgent();
+  const imageStorage = new ImageStorageAgent();
   const placeholders = [
     new WeatherAgent(), new JobsAgent(), new SportsAgent(),
     new FinanceAgent(), new ElectionAgent(), new NotificationAgent(),
   ];
-  [discovery, extraction, aiProcessor, translator, quality, publisher, health, metricsAgent, ...placeholders].forEach((a) =>
+  [discovery, extraction, aiProcessor, translator, quality, publisher, health, metricsAgent, imageStorage, ...placeholders].forEach((a) =>
     agentRegistry.register(a),
   );
 
@@ -44,6 +46,9 @@ async function main() {
     await translator.run();
     await quality.run();
     await publisher.run();
+  });
+  scheduler.register('images', '*/10 * * * *', async () => {
+    await imageStorage.run();
   });
   scheduler.register('metrics', '*/2 * * * *', async () => {
     await metricsAgent.run();
