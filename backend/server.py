@@ -185,14 +185,38 @@ async def db_execute_sql(payload: dict) -> JSONResponse:
     db_url = os.environ.get("DATABASE_URL") or ""
     db_password = payload.get("db_password")
     if not db_url and db_password:
-        # Build pooler URL from SUPABASE_URL project ref
+        from urllib.parse import quote as _urlquote
         supa = os.environ.get("SUPABASE_URL", "")
-        # https://<ref>.supabase.co
         m = supa.replace("https://", "").split(".")
         if len(m) >= 3:
             project_ref = m[0]
-            # Prefer transaction pooler (port 6543)
-            db_url = f"postgresql://postgres.{project_ref}:{db_password}@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
+            pw = _urlquote(str(db_password), safe="")
+            region_hint = payload.get("region") or os.environ.get("SUPABASE_REGION")
+            regions = [region_hint] if region_hint else []
+            regions.extend([
+                "aws-1-ap-southeast-1", "aws-0-ap-south-1", "aws-1-ap-south-1",
+                "aws-0-ap-southeast-1", "aws-0-us-east-1", "aws-1-us-east-1",
+                "aws-0-eu-central-1", "aws-0-eu-west-1", "aws-0-us-west-2",
+                "aws-0-ap-northeast-1", "aws-0-ap-northeast-2",
+            ])
+            # Deduplicate while preserving order
+            seen = set(); ordered = []
+            for r in regions:
+                if r and r not in seen:
+                    seen.add(r); ordered.append(r)
+            # Try each; first successful connection wins.
+            import psycopg  # local import
+            for r in ordered:
+                candidate = f"postgresql://postgres.{project_ref}:{pw}@{r}.pooler.supabase.com:6543/postgres?sslmode=require&connect_timeout=6"
+                try:
+                    with psycopg.connect(candidate) as c:
+                        with c.cursor() as cur:
+                            cur.execute("select 1")
+                    db_url = candidate
+                    log.info("Resolved Supabase pooler region: %s", r)
+                    break
+                except Exception:
+                    continue
     if not db_url:
         return JSONResponse(status_code=503, content={
             "error": "no_database_url",

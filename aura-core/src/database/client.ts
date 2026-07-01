@@ -10,6 +10,7 @@ export const supabase: SupabaseClient = createClient(
   {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { 'x-application-name': 'aura-core' } },
+    db: { schema: 'aura' },
   },
 );
 
