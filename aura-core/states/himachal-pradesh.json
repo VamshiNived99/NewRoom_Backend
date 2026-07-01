@@ -1,0 +1,42 @@
+{
+  "state": "himachal-pradesh",
+  "displayName": "Himachal Pradesh",
+  "language": "hi",
+  "priority": 6,
+  "districts": [
+    "Bilaspur",
+    "Chamba",
+    "Hamirpur",
+    "Kangra",
+    "Kinnaur",
+    "Kullu",
+    "Lahaul and Spiti",
+    "Mandi",
+    "Shimla",
+    "Sirmaur",
+    "Solan",
+    "Una"
+  ],
+  "rssFeeds": [
+    {
+      "name": "News18 - Himachal",
+      "url": "https://www.news18.com/rss/himachal-pradesh.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

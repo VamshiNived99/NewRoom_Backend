@@ -6,20 +6,39 @@ import { scheduler } from '../agent-sdk/scheduler.js';
 import { metrics } from '../agent-sdk/metrics.js';
 import { aiManager } from '../ai/provider-manager.js';
 import { loadAllStates, loadStateConfig } from '../config/state-loader.js';
-import { env, enabledStates, defaultLanguages } from '../config/env.js';
-import { testDbConnection } from '../database/client.js';
+import { env, enabledStates, isAllStatesEnabled, defaultLanguages } from '../config/env.js';
+import { testDbConnection, supabase } from '../database/client.js';
 
 const listArticlesQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(200).default(20),
   offset: z.coerce.number().int().min(0).default(0),
   state: z.string().optional(),
   category: z.string().optional(),
   language: z.string().optional(),
 });
 
+const listRawArticlesQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+  state: z.string().optional(),
+  status: z.string().optional(),
+});
+
 const runAgentBody = z.object({
   agent: z.string(),
   context: z.record(z.unknown()).optional(),
+});
+
+const runAllBody = z.object({
+  states: z.array(z.string()).optional(),
+  stages: z.array(z.enum(['discovery', 'extraction', 'ai-processor', 'translator', 'quality', 'publisher'])).optional(),
+  batchSize: z.number().int().min(1).max(200).optional(),
+});
+
+const retryBody = z.object({
+  status: z.enum(['extraction_failed', 'ai_failed', 'rejected']).optional(),
+  scope: z.enum(['raw', 'processed']).default('processed'),
+  limit: z.number().int().min(1).max(500).default(100),
 });
 
 const createSourceBody = z.object({
@@ -35,6 +54,8 @@ const createSourceBody = z.object({
 
 const updateSourceBody = createSourceBody.partial();
 
+const DEFAULT_STAGES = ['discovery', 'extraction', 'ai-processor', 'translator', 'quality', 'publisher'] as const;
+
 export async function registerRoutes(app: FastifyInstance) {
   // GET /api/health
   app.get('/api/health', async () => {
@@ -43,7 +64,7 @@ export async function registerRoutes(app: FastifyInstance) {
       status: db.ok ? 'ok' : 'degraded',
       service: 'aura-core',
       timestamp: new Date().toISOString(),
-      version: '0.1.0',
+      version: '0.2.0',
       db,
       providers: aiManager.status(),
       scheduler: {
@@ -52,29 +73,34 @@ export async function registerRoutes(app: FastifyInstance) {
       },
       uptimeSec: Math.round(process.uptime()),
       memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
-      states: enabledStates,
+      states: {
+        enabled: isAllStatesEnabled ? 'all' : enabledStates,
+        allStates: isAllStatesEnabled,
+      },
     };
   });
 
   // GET /api/stats
   app.get('/api/stats', async () => {
-    const [rawCount, procTotal, published, pending, translated, aiProcessed] = await Promise.all([
+    const [rawCount, procTotal, published, extracted, translated, aiProcessed, rejected] = await Promise.all([
       rawArticlesRepo.count().catch(() => 0),
       processedRepo.count().catch(() => 0),
       processedRepo.count('published').catch(() => 0),
       processedRepo.count('extracted').catch(() => 0),
       processedRepo.count('translated').catch(() => 0),
       processedRepo.count('ai_processed').catch(() => 0),
+      processedRepo.count('rejected').catch(() => 0),
     ]);
     return {
       raw: rawCount,
       processed: procTotal,
       published,
       by_status: {
-        extracted: pending,
+        extracted,
         ai_processed: aiProcessed,
         translated,
         published,
+        rejected,
       },
       ai_usage: await aiLogsRepo.usageByProvider().catch(() => ({})),
       metrics: metrics.snapshot(),
@@ -88,6 +114,18 @@ export async function registerRoutes(app: FastifyInstance) {
     return { total, limit: q.limit, offset: q.offset, items: data };
   });
 
+  // GET /api/articles/raw — inspect ingestion pipeline
+  app.get('/api/articles/raw', async (req) => {
+    const q = listRawArticlesQuery.parse(req.query);
+    let sb = supabase.from('raw_articles').select('*', { count: 'exact' }).order('discovered_at', { ascending: false });
+    if (q.state) sb = sb.eq('state', q.state);
+    if (q.status) sb = sb.eq('status', q.status);
+    sb = sb.range(q.offset, q.offset + q.limit - 1);
+    const { data, error, count } = await sb;
+    if (error) throw new Error(error.message);
+    return { total: count ?? 0, limit: q.limit, offset: q.offset, items: data ?? [] };
+  });
+
   // GET /api/articles/:id
   app.get('/api/articles/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -96,11 +134,42 @@ export async function registerRoutes(app: FastifyInstance) {
     return row;
   });
 
+  // GET /api/feeds — feed health across all sources
+  app.get('/api/feeds', async () => {
+    const sources = await sourcesRepo.list();
+    // A feed is "currently failing" if it has consecutive failures AND its
+    // most recent fetch was NOT successful. failure_count is reset to 0 on success.
+    const currentlyFailing = sources.filter((s) => (s.failure_count ?? 0) > 0);
+    const nowMs = Date.now();
+    return {
+      total: sources.length,
+      active: sources.filter((s) => s.is_active).length,
+      failing: currentlyFailing.length,
+      recently_fetched: sources.filter((s) => s.last_fetched_at && (nowMs - new Date(s.last_fetched_at).getTime()) < 3600_000).length,
+      byState: sources.reduce<Record<string, number>>((acc, s) => {
+        acc[s.state] = (acc[s.state] ?? 0) + 1;
+        return acc;
+      }, {}),
+      items: sources.map((s) => ({
+        id: s.id,
+        state: s.state,
+        name: s.name,
+        url: s.url,
+        priority: s.priority,
+        is_active: s.is_active,
+        failure_count: s.failure_count ?? 0,
+        last_fetched_at: s.last_fetched_at,
+        last_success_at: s.last_success_at,
+      })),
+    };
+  });
+
   // GET /api/states
   app.get('/api/states', async () => {
     const cfgs = await loadAllStates();
     return {
-      enabled: enabledStates,
+      enabled: isAllStatesEnabled ? cfgs.map((c) => c.state) : (enabledStates ?? []),
+      allStates: isAllStatesEnabled,
       total: cfgs.length,
       items: cfgs.map((c) => ({
         state: c.state,
@@ -164,6 +233,103 @@ export async function registerRoutes(app: FastifyInstance) {
     return result;
   });
 
+  /**
+   * POST /api/agents/run-all
+   * Body: { states?: string[], stages?: string[], batchSize?: number, wait?: boolean }
+   * By default, runs the pipeline in the background and returns immediately.
+   * Set { wait: true } to block until every stage finishes (may take minutes).
+   */
+  app.post('/api/agents/run-all', async (req) => {
+    const body = runAllBody.parse(req.body ?? {});
+    const stages = body.stages ?? DEFAULT_STAGES;
+    const context: Record<string, unknown> = { batchSize: body.batchSize ?? 25 };
+    if (body.states && body.states.length > 0) context.states = body.states;
+
+    const runStages = async () => {
+      const results: Array<{ stage: string; ok: boolean; result?: unknown; error?: string; durationMs: number }> = [];
+      for (const stage of stages) {
+        const agent = agentRegistry.get(stage);
+        if (!agent) {
+          results.push({ stage, ok: false, error: 'unknown_agent', durationMs: 0 });
+          continue;
+        }
+        const r = await agent.run(context);
+        results.push({ stage, ok: r.ok, result: r.result, error: r.error, durationMs: r.durationMs });
+        if (!r.ok) req.log.warn({ stage, err: r.error }, 'run-all: stage failed, continuing');
+      }
+      return results;
+    };
+
+    if (body.wait) {
+      const results = await runStages();
+      return { ok: results.every((r) => r.ok), results, states: body.states ?? 'default', stages };
+    }
+    // Fire-and-forget so the caller doesn't hang for minutes.
+    runStages().catch((err) => req.log.error({ err }, 'run-all background failure'));
+    return { ok: true, started: true, states: body.states ?? 'default', stages, hint: 'Check /api/runs for progress' };
+  });
+
+  /**
+   * POST /api/agents/run/:state
+   * Runs the full pipeline restricted to a single state. Async by default;
+   * pass ?wait=true to block until finished.
+   */
+  app.post('/api/agents/run/:state', async (req, reply) => {
+    const { state } = req.params as { state: string };
+    const q = req.query as { wait?: string };
+    const cfg = await loadStateConfig(state);
+    if (!cfg) return reply.code(404).send({ error: 'unknown_state' });
+    const context = { states: [state.toLowerCase()], batchSize: 25 };
+
+    const runStages = async () => {
+      const results = [];
+      for (const stage of DEFAULT_STAGES) {
+        const agent = agentRegistry.get(stage);
+        if (!agent) continue;
+        const r = await agent.run(context);
+        results.push({ stage, ok: r.ok, result: r.result, error: r.error, durationMs: r.durationMs });
+      }
+      return results;
+    };
+
+    if (q.wait === 'true') {
+      const results = await runStages();
+      return { ok: results.every((r) => r.ok), state, results };
+    }
+    runStages().catch((err) => req.log.error({ err, state }, 'run/:state background failure'));
+    return { ok: true, started: true, state, hint: 'Check /api/runs for progress' };
+  });
+
+  /**
+   * POST /api/retry
+   * Body: { status?: 'extraction_failed'|'ai_failed'|'rejected', scope: 'raw'|'processed', limit?: number }
+   * Resets failed items to a re-runnable status so the next pipeline pass picks them up.
+   */
+  app.post('/api/retry', async (req) => {
+    const body = retryBody.parse(req.body ?? {});
+    if (body.scope === 'raw') {
+      const status = body.status ?? 'extraction_failed';
+      const { data, error } = await supabase
+        .from('raw_articles')
+        .update({ status: 'discovered' })
+        .eq('status', status)
+        .select('id')
+        .limit(body.limit);
+      if (error) throw new Error(error.message);
+      return { scope: 'raw', reset: (data ?? []).length, status_from: status, status_to: 'discovered' };
+    }
+    const status = body.status ?? 'ai_failed';
+    const nextStatus = status === 'rejected' ? 'ai_processed' : 'extracted';
+    const { data, error } = await supabase
+      .from('processed_articles')
+      .update({ status: nextStatus, rejection_reason: null })
+      .eq('status', status)
+      .select('id')
+      .limit(body.limit);
+    if (error) throw new Error(error.message);
+    return { scope: 'processed', reset: (data ?? []).length, status_from: status, status_to: nextStatus };
+  });
+
   // Runs
   app.get('/api/runs', async () => {
     const items = await agentRunsRepo.recent(50);
@@ -181,7 +347,8 @@ export async function registerRoutes(app: FastifyInstance) {
   // Config
   app.get('/api/config', async () => ({
     node_env: env.NODE_ENV,
-    enabled_states: enabledStates,
+    states_enabled: isAllStatesEnabled ? 'all' : enabledStates,
+    all_states: isAllStatesEnabled,
     default_languages: defaultLanguages,
     scheduler: { enabled: env.ENABLE_SCHEDULER, discovery: env.DISCOVERY_CRON, pipeline: env.PIPELINE_CRON },
     ai: { priority: env.AI_PROVIDER_PRIORITY.split(','), providers: aiManager.status() },

@@ -1,0 +1,63 @@
+{
+  "state": "rajasthan",
+  "displayName": "Rajasthan",
+  "language": "hi",
+  "priority": 8,
+  "districts": [
+    "Ajmer",
+    "Alwar",
+    "Banswara",
+    "Baran",
+    "Barmer",
+    "Bharatpur",
+    "Bhilwara",
+    "Bikaner",
+    "Bundi",
+    "Chittorgarh",
+    "Churu",
+    "Dausa",
+    "Dholpur",
+    "Dungarpur",
+    "Ganganagar",
+    "Hanumangarh",
+    "Jaipur",
+    "Jaisalmer",
+    "Jalore",
+    "Jhalawar",
+    "Jhunjhunu",
+    "Jodhpur",
+    "Karauli",
+    "Kota",
+    "Nagaur",
+    "Pali",
+    "Pratapgarh",
+    "Rajsamand",
+    "Sawai Madhopur",
+    "Sikar",
+    "Sirohi",
+    "Tonk",
+    "Udaipur"
+  ],
+  "rssFeeds": [
+    {
+      "name": "News18 - Rajasthan",
+      "url": "https://www.news18.com/rss/rajasthan.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

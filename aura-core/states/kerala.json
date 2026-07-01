@@ -1,0 +1,56 @@
+{
+  "state": "kerala",
+  "displayName": "Kerala",
+  "language": "ml",
+  "priority": 9,
+  "districts": [
+    "Alappuzha",
+    "Ernakulam",
+    "Idukki",
+    "Kannur",
+    "Kasaragod",
+    "Kollam",
+    "Kottayam",
+    "Kozhikode",
+    "Malappuram",
+    "Palakkad",
+    "Pathanamthitta",
+    "Thiruvananthapuram",
+    "Thrissur",
+    "Wayanad"
+  ],
+  "rssFeeds": [
+    {
+      "name": "The Hindu - Kerala",
+      "url": "https://www.thehindu.com/news/national/kerala/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - Thiruvananthapuram",
+      "url": "https://www.thehindu.com/news/cities/Thiruvananthapuram/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - Kochi",
+      "url": "https://www.thehindu.com/news/cities/Kochi/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

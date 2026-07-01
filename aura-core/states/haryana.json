@@ -1,0 +1,58 @@
+{
+  "state": "haryana",
+  "displayName": "Haryana",
+  "language": "hi",
+  "priority": 7,
+  "districts": [
+    "Ambala",
+    "Bhiwani",
+    "Charkhi Dadri",
+    "Faridabad",
+    "Fatehabad",
+    "Gurugram",
+    "Hisar",
+    "Jhajjar",
+    "Jind",
+    "Kaithal",
+    "Karnal",
+    "Kurukshetra",
+    "Mahendragarh",
+    "Nuh",
+    "Palwal",
+    "Panchkula",
+    "Panipat",
+    "Rewari",
+    "Rohtak",
+    "Sirsa",
+    "Sonipat",
+    "Yamunanagar"
+  ],
+  "rssFeeds": [
+    {
+      "name": "News18 - Haryana",
+      "url": "https://www.news18.com/rss/haryana.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "Indian Express - Chandigarh region",
+      "url": "https://indianexpress.com/section/cities/chandigarh/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

@@ -70,6 +70,9 @@ def _start_node() -> None:
     log.info("Node subprocess PID=%s", _node_proc.pid)
 
 
+import atexit
+
+
 def _stop_node() -> None:
     global _node_proc
     if _node_proc and _node_proc.poll() is None:
@@ -83,6 +86,24 @@ def _stop_node() -> None:
             except Exception:
                 pass
     _node_proc = None
+
+
+atexit.register(_stop_node)
+
+
+def _handle_signal(signum: int, _frame) -> None:  # noqa: ANN001
+    log.info("Received signal %s, stopping Node subprocess", signum)
+    _stop_node()
+    # Re-raise default handler to actually exit
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+
+
+for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    try:
+        signal.signal(_sig, _handle_signal)
+    except Exception:
+        pass
 
 
 async def _wait_for_node(max_wait_s: float = 15.0) -> bool:
@@ -245,6 +266,9 @@ async def proxy_api(path: str, request: Request) -> Response:
     body = await request.body()
     # Strip hop-by-hop headers
     headers = {k: v for k, v in request.headers.items() if k.lower() not in {"host", "content-length", "connection", "accept-encoding"}}
+    # Long timeout for pipeline runs (discovery + extraction of dozens of feeds)
+    is_long = path.startswith("agents/run")
+    timeout = 600.0 if is_long else 60.0
     try:
         r = await _client.request(
             request.method,
@@ -252,7 +276,7 @@ async def proxy_api(path: str, request: Request) -> Response:
             params=dict(request.query_params),
             content=body if body else None,
             headers=headers,
-            timeout=60.0,
+            timeout=timeout,
         )
     except httpx.ConnectError:
         return JSONResponse(status_code=503, content={"error": "node_upstream_unavailable"})

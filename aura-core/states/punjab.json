@@ -1,0 +1,59 @@
+{
+  "state": "punjab",
+  "displayName": "Punjab",
+  "language": "pa",
+  "priority": 7,
+  "districts": [
+    "Amritsar",
+    "Barnala",
+    "Bathinda",
+    "Faridkot",
+    "Fatehgarh Sahib",
+    "Fazilka",
+    "Ferozepur",
+    "Gurdaspur",
+    "Hoshiarpur",
+    "Jalandhar",
+    "Kapurthala",
+    "Ludhiana",
+    "Malerkotla",
+    "Mansa",
+    "Moga",
+    "Muktsar",
+    "Nawanshahr",
+    "Pathankot",
+    "Patiala",
+    "Rupnagar",
+    "Sahibzada Ajit Singh Nagar",
+    "Sangrur",
+    "Tarn Taran"
+  ],
+  "rssFeeds": [
+    {
+      "name": "Indian Express - Chandigarh & Punjab",
+      "url": "https://indianexpress.com/section/cities/chandigarh/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "News18 - Punjab",
+      "url": "https://www.news18.com/rss/punjab.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

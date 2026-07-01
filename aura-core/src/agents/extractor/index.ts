@@ -34,13 +34,26 @@ export class ExtractionAgent extends BaseAgent {
                 axios
                   .get<string>(raw.url, {
                     timeout: 20_000,
-                    headers: { 'User-Agent': UA, Accept: 'text/html' },
+                    headers: {
+                      'User-Agent': UA,
+                      Accept: 'text/html,application/xhtml+xml',
+                      'Accept-Language': 'en-IN,en;q=0.9',
+                    },
                     responseType: 'text',
                     maxRedirects: 5,
                     validateStatus: (s) => s < 400,
                   })
                   .then((r) => r.data),
-              { maxAttempts: 2, baseDelayMs: 400 },
+              {
+                maxAttempts: 2,
+                baseDelayMs: 400,
+                shouldRetry: (err) => {
+                  if (!axios.isAxiosError(err)) return true;
+                  const s = err.response?.status;
+                  // Don't retry permanent client errors — the URL is dead or blocked.
+                  return !(s === 403 || s === 404 || s === 410 || s === 451);
+                },
+              },
             );
 
             const extracted = extractContent(html, raw.url);

@@ -7,13 +7,15 @@ export interface RetryOptions {
   baseDelayMs?: number;
   maxDelayMs?: number;
   onError?: (err: unknown, attempt: number) => void;
+  shouldRetry?: (err: unknown, attempt: number) => boolean;
 }
 
 /**
  * Async retry with exponential backoff + jitter.
+ * Pass `shouldRetry` to short-circuit on permanent failures (403/404 etc).
  */
 export async function retry<T>(fn: () => Promise<T>, opts: RetryOptions = {}): Promise<T> {
-  const { maxAttempts = 3, baseDelayMs = 500, maxDelayMs = 8000, onError } = opts;
+  const { maxAttempts = 3, baseDelayMs = 500, maxDelayMs = 8000, onError, shouldRetry } = opts;
   let attempt = 0;
   let lastErr: unknown;
   while (attempt < maxAttempts) {
@@ -24,6 +26,7 @@ export async function retry<T>(fn: () => Promise<T>, opts: RetryOptions = {}): P
       lastErr = err;
       onError?.(err, attempt);
       if (attempt >= maxAttempts) break;
+      if (shouldRetry && !shouldRetry(err, attempt)) break;
       const base = Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs);
       const jitter = Math.floor(Math.random() * (base / 2));
       const delay = base + jitter;

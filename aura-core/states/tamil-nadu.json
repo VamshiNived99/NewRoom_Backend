@@ -1,0 +1,86 @@
+{
+  "state": "tamil-nadu",
+  "displayName": "Tamil Nadu",
+  "language": "ta",
+  "priority": 9,
+  "districts": [
+    "Ariyalur",
+    "Chengalpattu",
+    "Chennai",
+    "Coimbatore",
+    "Cuddalore",
+    "Dharmapuri",
+    "Dindigul",
+    "Erode",
+    "Kallakurichi",
+    "Kancheepuram",
+    "Kanniyakumari",
+    "Karur",
+    "Krishnagiri",
+    "Madurai",
+    "Mayiladuthurai",
+    "Nagapattinam",
+    "Namakkal",
+    "Nilgiris",
+    "Perambalur",
+    "Pudukkottai",
+    "Ramanathapuram",
+    "Ranipet",
+    "Salem",
+    "Sivaganga",
+    "Tenkasi",
+    "Thanjavur",
+    "Theni",
+    "Thoothukudi",
+    "Tiruchirappalli",
+    "Tirunelveli",
+    "Tirupathur",
+    "Tiruppur",
+    "Tiruvallur",
+    "Tiruvannamalai",
+    "Tiruvarur",
+    "Vellore",
+    "Viluppuram",
+    "Virudhunagar"
+  ],
+  "rssFeeds": [
+    {
+      "name": "The Hindu - Tamil Nadu",
+      "url": "https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - Chennai",
+      "url": "https://www.thehindu.com/news/cities/chennai/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "Indian Express - Chennai",
+      "url": "https://indianexpress.com/section/cities/chennai/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "News18 - Tamil Nadu",
+      "url": "https://www.news18.com/rss/tamilnadu.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

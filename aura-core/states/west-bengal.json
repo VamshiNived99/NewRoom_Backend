@@ -1,0 +1,71 @@
+{
+  "state": "west-bengal",
+  "displayName": "West Bengal",
+  "language": "bn",
+  "priority": 9,
+  "districts": [
+    "Alipurduar",
+    "Bankura",
+    "Birbhum",
+    "Cooch Behar",
+    "Dakshin Dinajpur",
+    "Darjeeling",
+    "Hooghly",
+    "Howrah",
+    "Jalpaiguri",
+    "Jhargram",
+    "Kalimpong",
+    "Kolkata",
+    "Malda",
+    "Murshidabad",
+    "Nadia",
+    "North 24 Parganas",
+    "Paschim Bardhaman",
+    "Paschim Medinipur",
+    "Purba Bardhaman",
+    "Purba Medinipur",
+    "Purulia",
+    "South 24 Parganas",
+    "Uttar Dinajpur"
+  ],
+  "rssFeeds": [
+    {
+      "name": "The Hindu - Kolkata",
+      "url": "https://www.thehindu.com/news/cities/kolkata/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "Indian Express - Kolkata",
+      "url": "https://indianexpress.com/section/cities/kolkata/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "Times of India - Kolkata",
+      "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128830821.cms",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "News18 - West Bengal",
+      "url": "https://www.news18.com/rss/west-bengal.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

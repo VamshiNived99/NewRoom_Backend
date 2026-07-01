@@ -268,12 +268,22 @@ function SchedulerCard({ jobs, onRun }) {
   );
 }
 
-function AgentsPanel({ onRun }) {
+function AgentsPanel({ onRun, onRunAll }) {
+  const [busy, setBusy] = useState(false);
+  const handleRunAll = async () => {
+    setBusy(true);
+    try { await onRunAll(); } finally { setBusy(false); }
+  };
   return (
     <Card data-testid="agents-panel">
-      <CardHeader>
-        <CardTitle>Pipeline agents</CardTitle>
-        <CardDescription>Discovery → Extraction → AI → Translation → Quality → Publisher</CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between">
+        <div>
+          <CardTitle>Pipeline agents</CardTitle>
+          <CardDescription>Discovery → Extraction → AI → Translation → Quality → Publisher</CardDescription>
+        </div>
+        <Button size="sm" onClick={handleRunAll} disabled={busy} data-testid="run-all-btn">
+          <PlayCircle className="h-4 w-4 mr-1.5" /> {busy ? "Running…" : "Run full pipeline"}
+        </Button>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-testid="agent-grid">
@@ -292,6 +302,54 @@ function AgentsPanel({ onRun }) {
             </div>
           ))}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function StatesPanel({ onRunState }) {
+  const [states, setStates] = useState([]);
+  const [busy, setBusy] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const load = async () => {
+    setLoading(true);
+    try {
+      const { data } = await axios.get(`${API}/states`);
+      setStates(data.items ?? []);
+    } catch { /* ignore */ } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+  const handleRun = async (state) => {
+    setBusy(state);
+    try { await onRunState(state); } finally { setBusy(null); }
+  };
+  return (
+    <Card data-testid="states-panel">
+      <CardHeader>
+        <CardTitle>States &amp; UTs ({states.length})</CardTitle>
+        <CardDescription>Trigger the full pipeline for a single state</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="text-sm text-neutral-500">Loading…</div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-96 overflow-auto pr-1" data-testid="states-grid">
+            {states
+              .slice()
+              .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.displayName.localeCompare(b.displayName))
+              .map((s) => (
+                <div key={s.state} className="flex items-center justify-between rounded-md border border-neutral-200 px-3 py-2" data-testid={`state-row-${s.state}`}>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate">{s.displayName}</div>
+                    <div className="text-[10px] text-neutral-500 uppercase tracking-wide">{s.language} · {s.feeds} feeds · {s.districts} districts</div>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => handleRun(s.state)} disabled={busy === s.state} data-testid={`state-run-${s.state}`}>
+                    <PlayCircle className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -494,6 +552,34 @@ export default function App() {
     }
   };
 
+  const runAll = async () => {
+    toast.info("Running full pipeline (all enabled states)…");
+    try {
+      const { data } = await axios.post(`${API}/agents/run-all`, {}, { timeout: 300_000 });
+      const okCount = data.results?.filter((r) => r.ok).length ?? 0;
+      const totalCount = data.results?.length ?? 0;
+      if (data.ok) toast.success(`Full pipeline ok — ${okCount}/${totalCount} stages`);
+      else toast.error(`Pipeline finished with errors: ${okCount}/${totalCount} stages ok`);
+      loadStats(); refresh();
+    } catch (e) {
+      toast.error(`Pipeline error: ${e.response?.data?.message ?? e.message}`);
+    }
+  };
+
+  const runForState = async (state) => {
+    toast.info(`Running pipeline for ${state}…`);
+    try {
+      const { data } = await axios.post(`${API}/agents/run/${state}`, {}, { timeout: 300_000 });
+      const okCount = data.results?.filter((r) => r.ok).length ?? 0;
+      const totalCount = data.results?.length ?? 0;
+      if (data.ok) toast.success(`${state}: ${okCount}/${totalCount} stages ok`);
+      else toast.error(`${state}: ${okCount}/${totalCount} stages ok — check runs`);
+      loadStats(); refresh();
+    } catch (e) {
+      toast.error(`${state} error: ${e.response?.data?.message ?? e.message}`);
+    }
+  };
+
   const runSchedulerJob = async (name) => {
     toast.info(`Scheduler: running ${name}…`);
     try {
@@ -532,7 +618,8 @@ export default function App() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
-            <AgentsPanel onRun={runAgent} />
+            <AgentsPanel onRun={runAgent} onRunAll={runAll} />
+            <StatesPanel onRunState={runForState} />
           </div>
           <div className="space-y-4">
             <ProvidersCard providers={health?.providers} />
@@ -561,7 +648,7 @@ export default function App() {
                   <div><div className="text-neutral-500 text-xs">Uptime</div><div className="font-medium">{health?.uptimeSec ?? "—"}s</div></div>
                   <div><div className="text-neutral-500 text-xs">Memory</div><div className="font-medium">{health?.memoryMB ?? "—"} MB</div></div>
                   <div><div className="text-neutral-500 text-xs">Version</div><div className="font-medium">{health?.version ?? "—"}</div></div>
-                  <div><div className="text-neutral-500 text-xs">States</div><div className="font-medium">{(health?.states ?? []).join(", ") || "—"}</div></div>
+                  <div><div className="text-neutral-500 text-xs">States</div><div className="font-medium">{(() => { const s = health?.states; if (Array.isArray(s)) return s.join(", ") || "—"; if (s && typeof s === "object") return s.allStates ? "all (36)" : (Array.isArray(s.enabled) ? s.enabled.join(", ") : (s.enabled || "—")); return "—"; })()}</div></div>
                 </div>
                 <Separator className="my-4" />
                 <pre className="text-xs font-mono bg-neutral-100 rounded-md p-3 overflow-auto max-h-96" data-testid="system-json">

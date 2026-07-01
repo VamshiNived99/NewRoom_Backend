@@ -44,9 +44,18 @@ export const providerPriority = env.AI_PROVIDER_PRIORITY.split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 
-export const enabledStates = env.STATES_ENABLED.split(',')
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
+/**
+ * Resolve enabled states. If STATES_ENABLED === 'all' (or '*'), returns null,
+ * meaning "iterate every JSON file in states/". Otherwise a lowercased list.
+ */
+export function resolveEnabledStates(): string[] | null {
+  const v = env.STATES_ENABLED.trim().toLowerCase();
+  if (v === 'all' || v === '*') return null;
+  return v.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+export const enabledStates = resolveEnabledStates();
+export const isAllStatesEnabled = enabledStates === null;
 
 export const defaultLanguages = env.DEFAULT_LANGUAGES.split(',')
   .map((s) => s.trim().toLowerCase())

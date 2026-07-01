@@ -1,0 +1,79 @@
+{
+  "state": "karnataka",
+  "displayName": "Karnataka",
+  "language": "kn",
+  "priority": 9,
+  "districts": [
+    "Bagalkot",
+    "Ballari",
+    "Belagavi",
+    "Bengaluru Rural",
+    "Bengaluru Urban",
+    "Bidar",
+    "Chamarajanagar",
+    "Chikballapur",
+    "Chikkamagaluru",
+    "Chitradurga",
+    "Dakshina Kannada",
+    "Davanagere",
+    "Dharwad",
+    "Gadag",
+    "Hassan",
+    "Haveri",
+    "Kalaburagi",
+    "Kodagu",
+    "Kolar",
+    "Koppal",
+    "Mandya",
+    "Mysuru",
+    "Raichur",
+    "Ramanagara",
+    "Shivamogga",
+    "Tumakuru",
+    "Udupi",
+    "Uttara Kannada",
+    "Vijayanagara",
+    "Vijayapura",
+    "Yadgir"
+  ],
+  "rssFeeds": [
+    {
+      "name": "The Hindu - Karnataka",
+      "url": "https://www.thehindu.com/news/national/karnataka/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - Bengaluru",
+      "url": "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss",
+      "priority": 8,
+      "category": "general"
+    },
+    {
+      "name": "Indian Express - Bengaluru",
+      "url": "https://indianexpress.com/section/cities/bangalore/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "News18 - Karnataka",
+      "url": "https://www.news18.com/rss/karnataka.xml",
+      "priority": 6,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

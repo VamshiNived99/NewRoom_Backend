@@ -1,0 +1,69 @@
+{
+  "state": "gujarat",
+  "displayName": "Gujarat",
+  "language": "gu",
+  "priority": 8,
+  "districts": [
+    "Ahmedabad",
+    "Amreli",
+    "Anand",
+    "Aravalli",
+    "Banaskantha",
+    "Bharuch",
+    "Bhavnagar",
+    "Botad",
+    "Chhota Udepur",
+    "Dahod",
+    "Dang",
+    "Devbhoomi Dwarka",
+    "Gandhinagar",
+    "Gir Somnath",
+    "Jamnagar",
+    "Junagadh",
+    "Kachchh",
+    "Kheda",
+    "Mahisagar",
+    "Mehsana",
+    "Morbi",
+    "Narmada",
+    "Navsari",
+    "Panchmahal",
+    "Patan",
+    "Porbandar",
+    "Rajkot",
+    "Sabarkantha",
+    "Surat",
+    "Surendranagar",
+    "Tapi",
+    "Vadodara",
+    "Valsad"
+  ],
+  "rssFeeds": [
+    {
+      "name": "Indian Express - Ahmedabad",
+      "url": "https://indianexpress.com/section/cities/ahmedabad/feed/",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "Times of India - Ahmedabad",
+      "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128821153.cms",
+      "priority": 7,
+      "category": "general"
+    },
+    {
+      "name": "The Hindu - National",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "priority": 5,
+      "category": "national"
+    },
+    {
+      "name": "The Hindu - Other States",
+      "url": "https://www.thehindu.com/news/national/other-states/feeder/default.rss",
+      "priority": 4,
+      "category": "national"
+    }
+  ],
+  "trustedWebsites": [],
+  "governmentWebsites": []
+}

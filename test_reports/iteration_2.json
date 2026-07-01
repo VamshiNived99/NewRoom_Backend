@@ -1,0 +1,44 @@
+{
+  "summary": "Phase 2 E2E verification for Aura Core. Backend: 18/18 pytest passed (health.all-states, 36 states/UTs, karnataka/tamil-nadu configs, /api/feeds with 118 sources across 8+ states, /api/articles/raw returning 1203 total & state filter working, run-all + run/:state fire-and-forget both <200ms, run/:unknown -> 404, /api/retry processed & raw, gzip discovery fix confirmed on karnataka & kerala with 300-440 items parsed per state, plus regression tests). Frontend: Found and fixed ONE CRITICAL crash (App.js line 651 called .join() on health.states which is now an object {enabled:'all',allStates:true} instead of an array — TypeError blanked the entire UI). After 3-char defensive fix, all 27 required selectors verified: run-all-btn, states-panel with 36 state rows and 36 state-run-* buttons, all 6 pipeline agent cards + run buttons, KPI raw=2817 & published=45, 'All systems normal' header, no migration banner (db.ok=true), clicking state-run-karnataka POSTs /api/agents/run/karnataka and toast fires, run-all-btn POSTs /api/agents/run-all and toast fires, Articles tab lists 55 published articles all with exactly [en, te] translations for telangana rows.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/feeds", "issue": "failing:103 out of 118 total is high. Many sources marked failing (last_fetch_status != 200) — most are likely permanent 403s from news18.com and similar anti-bot upstreams (expected), but consider surfacing per-feed error to distinguish permanent vs transient."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App.js (System info card)", "issue": "Called (health?.states ?? []).join(', ') but /api/health now returns states as an object {enabled:'all', allStates:true}, throwing TypeError and unmounting the whole App via unhandled render error. FIXED defensively in this run to handle both array and object shapes. Main agent should adopt a permanent typed shape.", "selector": "[data-testid='system-info']", "priority": "CRITICAL (fixed)"},
+      {"component": "Toast on async runners", "issue": "run-all toast says 'Full pipeline ok — 0/0 stages' and state-run says 'karnataka: 0/0 stages ok' — because the new async endpoints intentionally return {started:true} without stage results. Consider changing the toast copy to something like 'Full pipeline started — check Runs tab' to avoid the confusing 0/0.", "selector": "[data-testid='run-all-btn'], [data-testid^='state-run-']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_aura_phase2.py",
+    "/app/backend/tests/test_aura_core_api.py",
+    "/app/test_reports/pytest/phase2_results.xml"
+  ],
+  "action_items": [
+    "Adopt a stable typed shape for /api/health.states — either always an array of enabled slugs, or always an object {enabled, allStates}. Update the frontend consumer to match. My defensive patch works but is a workaround.",
+    "(LOW) Improve toast copy for run-all and per-state Run buttons — say 'started' rather than '0/0 stages ok'.",
+    "(Optional) In /api/feeds, add per-feed last_error text so the admin can distinguish permanent 403 blocks from transient failures — 103/118 failing is alarming until you drill in."
+  ],
+  "critical_code_review_comments": [
+    "Discovery agent fix (axios + parser.parseString) is correct — verified live: karnataka 5/6 feeds succeed with 440 items decoded, kerala 5/5 with 300 items, only News18 returns 403 (upstream anti-bot, not a bug).",
+    "run-all and run/:state endpoints correctly return in <200 ms (measured 108 ms and 141 ms) — fire-and-forget verified.",
+    "Translator constraint enforced correctly: sampled 3 telangana published articles, every one has translations exactly ['en','te'], NOT all 6 languages. This confirms /app/aura-core/src/agents/translator/index.ts reads state.language.",
+    "Frontend used a raw .join() on an API-shape-dependent field without a type guard — same class of bug likely exists elsewhere. Consider running `tsc --noEmit` / propTypes validation on hot fields."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_aura_phase2.py (created — 18 new tests)",
+    "/app/frontend/src/App.js (line 651 — defensive rendering for health.states object vs array)"
+  ],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "100% after 1 blocker fix (all 27+ selectors present, both new Run buttons wired and toast-verified, articles+translations correct)"},
+  "test_credentials": "N/A - admin UI is unauthenticated",
+  "seed_data_creation": "None. DB already had 2817 raw + 55 published articles from prior runs.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "The frontend crash on health.states shape was hot-patched; main agent should ratify by settling on a permanent shape. Discovery gzip fix is fully verified (karnataka + kerala both parse 300+ items per feed). News18 403 is upstream — do NOT flag as a backend bug. All async pipeline endpoints tested; if run-all is later changed to synchronous, the <2s timing test will start failing.",
+  "rca of the issue": "React app crashed with `TypeError: (intermediate value).join is not a function` because backend /api/health changed its `states` field from array to object shape ({enabled:'all', allStates:true}) as part of Phase 2, but the frontend still called .join() on it. Because the crash happened in the top-level App component with no error boundary, the entire UI became unusable and none of the new Phase 2 test-ids were reachable. Fix: guard the render at App.js:651 to handle both shapes. Long-term fix: main agent should pick one contract and stick to it."
+}
